@@ -1,0 +1,21 @@
+version: 2
+sources:
+  - name: lake
+    description: Apache Iceberg tables. Every Zillow release is a tagged version.
+    config: {meta: {plugin: lake}}
+    tables:
+      - name: home_values
+      - name: home_values_previous
+        description: The release before the current one, read from its Iceberg tag.
+        config: {meta: {plugin: lake, lake_table: home_values, version: previous}}
+      - name: inventory
+      - name: days_pending
+      - name: economy
+models:
+  - name: stg_home_values
+    columns:
+      - {name: metro_id, data_tests: [not_null]}
+      - {name: home_value, data_tests: [not_null]}
+  - name: stg_economy
+    columns:
+      - {name: month_start, data_tests: [unique, not_null]}

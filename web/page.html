@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Housing Lakehouse</title>
+<meta name="description" content="US home prices for 894 metros, with every Zillow release kept so changes to past prices can be measured.">
+<style>
+:root{color-scheme:light;--bg:#f6f6f4;--card:#fff;--ink:#191919;--ink2:#5f5f5f;--line:#e4e4e0;--s1:#257de0;--ref:#8a8a86}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111;--card:#191919;--ink:#efefef;--ink2:#a3a3a3;--line:#2e2e2e;--s1:#338ced;--ref:#8d8d89}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:40px 16px 64px}h1{font-size:30px;line-height:1.2;margin:0 0 10px;max-width:24em;text-wrap:balance}
+h2{font-size:20px;line-height:1.3;margin:0 0 4px;text-wrap:balance}p{margin:0 0 12px;max-width:68ch}.sub{color:var(--ink2);font-size:15px}a{color:var(--s1)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0}.tile,.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card{padding:22px;margin-top:16px}.tile span{display:block;color:var(--ink2);font-size:14px}.tile b{display:block;font-size:26px;font-weight:650;margin:2px 0}
+svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--ink2);font-size:12.5px;font-family:inherit}svg .v{fill:var(--ink);font-weight:600}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14.5px}th{text-align:left;color:var(--ink2);font-weight:500;border-bottom:1px solid var(--line);padding:7px 10px 7px 0;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:7px 10px 7px 0;font-variant-numeric:tabular-nums}.n{text-align:right}#metros{min-width:720px}
+.bar{cursor:default}.bar:hover rect.fill{opacity:.8}.note{font-size:14px;color:var(--ink2);margin-top:12px}
+#tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 11px;font-size:13.5px;box-shadow:0 4px 16px #0002;opacity:0;z-index:9}
+input,select{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 10px}label{font-size:14px;color:var(--ink2)}
+.ctrl{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0}details{margin-top:12px}summary{cursor:pointer;color:var(--ink2);font-size:14px}ul{margin:8px 0 0;padding-left:20px}li{margin-bottom:6px;max-width:72ch}
+@media(max-width:760px){svg text{font-size:19px}.tiles{grid-template-columns:1fr 1fr}h1{font-size:25px}.card{padding:16px}}
+</style></head><body><main>
+<h1 id="title"></h1><p class="sub" id="lead"></p>
+<div class="tiles" id="tiles"></div>
+<section class="card" id="rev"><h2 id="revh"></h2><p class="sub">How far each metro's past prices moved between the two Zillow releases, in percent.</p><div id="hist"></div>
+<div class="scroll"><table id="ex"></table></div><p class="note" id="revn"></p></section>
+<section class="card"><h2 id="invh"></h2><p class="sub">Metros are split into five equal groups each month by how much homes for sale changed over the past year. Bars show median price growth over the next 12 months.</p>
+<div class="ctrl"><label>Starting year <select id="yr"></select></label></div><div id="inv"></div><p class="note" id="invn"></p>
+<details><summary>Every year as a table</summary><div class="scroll"><table id="invt"></table></div></details></section>
+<section class="card"><h2>Does it help a forecast? A little, and not every year.</h2><p class="sub" id="tests"></p><div class="scroll"><table id="test"></table></div>
+<p class="note">Average miss in percentage points when predicting each metro's next 12 months. Lower is better. The best score in each row is bold.</p></section>
+<section class="card"><h2>Price growth and mortgage rates since 2001</h2><p class="sub">Median metro price growth over 12 months, above the average 30 year mortgage rate. Move across the chart to read a month.</p><div id="hx"></div></section>
+<section class="card"><h2>Look up a metro</h2><div class="ctrl"><label>Search <input id="q" placeholder="Boston" autocomplete="off"></label></div><div class="scroll"><table id="metros"></table></div><p class="note" id="mn"></p></section>
+<section class="card"><h2>What this cannot tell you</h2><ul>
+<li>Two releases are compared here. That shows the past prices changed, not why Zillow changed them.</li>
+<li>The inventory pattern is a link, not a cause. Months overlap and nearby metros move together, so there is less evidence than the row count suggests.</li>
+<li>Zillow smooths these values, so a sharp turn shows up late.</li>
+<li>Price tiers rank metros against each other each year. A metro can change tier because others moved or because new metros joined the data.</li></ul>
+<p class="note">Home values, homes for sale and days to pending: data provided by Zillow Group. Rates, inflation, unemployment and permits: FRED, Federal Reserve Bank of St. Louis. Mortgage rate: Freddie Mac through FRED. This project is not endorsed by any of them.</p>
+<p class="note"><a href="https://github.com/arfujj/housing-lakehouse">Code, tests and how it runs</a></p></section>
+</main><div id="tip"></div>
+<script>const D=__DATA__;
+const $=i=>document.getElementById(i),f=(x,d=1)=>x==null?'n/a':x.toFixed(d),sg=(x,d=1)=>x==null?'n/a':(x>0?'+':'')+x.toFixed(d)+'%',usd=x=>'$'+Math.round(x).toLocaleString('en-US'),
+mon=s=>new Date(s.slice(0,10)+'T12:00').toLocaleDateString('en-US',{month:'short',year:'numeric'}),esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const tip=$('tip');function show(e,h){tip.innerHTML=h;tip.style.opacity=1;const w=tip.offsetWidth;tip.style.left=Math.max(8,Math.min(innerWidth-w-12,e.clientX+14))+'px';tip.style.top=e.clientY+14+'px'}const hide=()=>tip.style.opacity=0;
+const hover=(el,sel,fn)=>el.querySelectorAll(sel).forEach(n=>{n.onmousemove=e=>show(e,fn(n.dataset.i));n.onmouseleave=hide});
+const R=D.revision,A=D.inventory.filter(r=>r.start_year=='All'),gap=A[0].growth_after_pct-A[4].growth_after_pct;
+$('title').textContent=R?"Zillow's past home prices changed. The growth rates did not.":"US home prices, with every release kept";
+$('lead').textContent=`${D.facts.metros} US metros, ${mon(D.facts.first_month)} to ${mon(D.facts.last_month)}. `+(R?'This project keeps every Zillow release instead of overwriting it, so a number quoted last year can still be checked today.':'Load a second release to compare them.');
+$('tiles').innerHTML=[['Monthly price records',D.facts.records.toLocaleString('en-US'),`${D.facts.metros} metros`],R?['Metros with past prices moved over 1%',f(R.over_1pct,0)+'%','between two releases']:['Metros',D.facts.metros,''],['Slower growth after inventory jumps',f(gap)+' pts','over the next 12 months'],['Metros that changed price tier',D.tiers.moved,'at least once']].map(t=>`<div class="tile"><span>${t[0]}</span><b>${t[1]}</b><span>${t[2]}</span></div>`).join('');
+function bars(el,rows,h,lab,val,tipf){const W=760,L=8,B=34,T=22,bw=(W-L)/rows.length,mx=Math.max(...rows.map(val),0),mn=Math.min(...rows.map(val),0),y=v=>T+(mx-v)/(mx-mn||1)*(h-T-B),z=y(0);
+el.innerHTML=`<svg viewBox="0 0 ${W} ${h}" role="img">`+rows.map((r,i)=>{const v=val(r),x=L+i*bw+1,w=bw-2,t=Math.min(z,y(v)),q=Math.max(1,Math.abs(y(v)-z)),c=Math.min(4,q,w/2);
+const p=v>=0?`M${x},${z}V${t+c}Q${x},${t} ${x+c},${t}H${x+w-c}Q${x+w},${t} ${x+w},${t+c}V${z}Z`:`M${x},${z}V${t+q-c}Q${x},${t+q} ${x+c},${t+q}H${x+w-c}Q${x+w},${t+q} ${x+w},${t+q-c}V${z}Z`;
+return `<g class="bar" data-i="${i}"><rect x="${x}" y="${T}" width="${w}" height="${h-T-B}" fill="transparent"/><path d="${p}" fill="var(--s1)"/>${lab(r,i,x+w/2,t,h)}</g>`}).join('')+`<line x1="${L}" x2="${W}" y1="${z}" y2="${z}" stroke="var(--ref)"/></svg>`;hover(el,'.bar',i=>tipf(rows[i]))}
+if(R){$('revh').textContent=`${f(R.over_1pct,0)}% of metros had their past prices moved by more than 1%`;
+const bins=[];for(let p=-12;p<=10;p++)bins.push({p,n:(D.revision_bins.find(b=>b.pct==p)||{metros:0}).metros});
+const nm=p=>p==-12?'11% cut or more':p==10?'10% rise or more':`${p}% to ${p+1}%`;
+bars($('hist'),bins,250,(r,i,x,t,h)=>(r.p%2==0?`<text x="${x}" y="${h-14}" text-anchor="middle">${r.p==10?'10+':r.p}</text>`:'')+(r.n==Math.max(...bins.map(b=>b.n))?`<text class="v" x="${x}" y="${t-6}" text-anchor="middle">${r.n} metros</text>`:''),r=>r.n,r=>`<b>${r.n} metros</b><br>${nm(r.p)}`);
+$('ex').innerHTML='<tr><th>Metro</th><th class="n">Old release</th><th class="n">New release</th><th class="n">Change</th></tr>'+D.examples.map(e=>`<tr><td>${esc(e.metro)}</td><td class="n">${usd(e.old_latest)}</td><td class="n">${usd(e.new_latest)}</td><td class="n">${sg(e.change_pct)}</td></tr>`).join('');
+$('revn').textContent=`Both columns are the same month, the last one in the older release. In ${R.fixed_factor} of ${R.metros} metros, one fixed factor was applied to every month, so growth rates came out the same. Quote growth and last year's report still holds. Quote dollars and it does not. ${f(R.lowered,0)}% of metros were lowered.`}else $('rev').remove();
+const G=['Biggest drop','2','3','4','Biggest rise'];$('invh').textContent=`Where homes for sale jumped, prices grew ${f(gap)} points slower the next year`;
+const ys=[...new Set(D.inventory.map(r=>r.start_year))].sort((a,b)=>a=='All'?-1:b=='All'?1:a-b);$('yr').innerHTML=ys.map(y=>`<option>${y}</option>`).join('');
+function inv(){const r=D.inventory.filter(x=>x.start_year==$('yr').value);bars($('inv'),r,240,(d,i,x,t,h)=>`<text x="${x}" y="${h-12}" text-anchor="middle">${G[i]}</text><text class="v" x="${x}" y="${t-6}" text-anchor="middle">${sg(d.growth_after_pct)}</text>`,d=>d.growth_after_pct,d=>`<b>${sg(d.growth_after_pct)}</b> over the next 12 months<br>${sg(d.growth_before_pct)} over the 12 before<br>${f(d.share_falling_pct,0)}% saw prices fall<br>${d.metro_months.toLocaleString('en-US')} metro months`)}$('yr').onchange=inv;inv();
+const yl=ys.filter(y=>y!='All'),held=yl.filter(y=>{const r=D.inventory.filter(x=>x.start_year==y);return r[4].growth_after_pct<r[0].growth_after_pct}).length;
+$('invn').textContent=`The biggest rise group grew slower than the biggest drop group in ${held} of ${yl.length} starting years. Before the split, both groups had been growing at almost the same pace (${sg(A[0].growth_before_pct)} and ${sg(A[4].growth_before_pct)}).`;
+$('invt').innerHTML='<tr><th>Starting year</th>'+G.map(g=>`<th class="n">${g}</th>`).join('')+'</tr>'+ys.map(y=>`<tr><td>${y}</td>`+D.inventory.filter(r=>r.start_year==y).map(r=>`<td class="n">${sg(r.growth_after_pct)}</td>`).join('')+'</tr>').join('');
+const K=['same_as_last_year','price_trend','price_trend_and_inventory'],T=D.test;
+$('tests').textContent=`Tested on ${T.months} months. For each one, the model only learned from results that were already known by then. Adding inventory cut the average miss from ${f(T.all.price_trend,2)} to ${f(T.all.price_trend_and_inventory,2)} points. Assuming "same as last year" misses by ${f(T.all.same_as_last_year,2)}.`;
+$('test').innerHTML='<tr><th>Starting year</th><th class="n">Same as last year</th><th class="n">Price trend</th><th class="n">Trend and inventory</th></tr>'+[...T.years,{year:'All',...T.all}].map(r=>{const b=Math.min(...K.map(k=>r[k]));return `<tr><td>${r.year}</td>`+K.map(k=>`<td class="n">${r[k]==b?'<b>':''}${f(r[k],2)}${r[k]==b?'</b>':''}</td>`).join('')+'</tr>'}).join('');
+(function(){const H=D.history,W=760,L=40,P=[{k:'growth',n:'Price growth over 12 months',t:22,h:150},{k:'rate',n:'30 year mortgage rate',t:214,h:110}],x=i=>L+i/(H.length-1||1)*(W-L-8);let s=`<svg viewBox="0 0 ${W} 352" role="img" aria-label="Median price growth and mortgage rate by month">`;
+P.forEach(p=>{const v=H.map(r=>r[p.k]).filter(a=>a!=null);p.a=Math.min(0,Math.floor(Math.min(...v)/5)*5);p.b=Math.ceil(Math.max(...v)/5)*5;p.y=q=>p.t+(p.b-q)/(p.b-p.a||1)*p.h;for(let g=p.a;g<=p.b;g+=5)s+=`<line x1="${L}" x2="${W}" y1="${p.y(g)}" y2="${p.y(g)}" stroke="var(--line)"/><text x="${L-8}" y="${p.y(g)+4}" text-anchor="end">${g}%</text>`;
+s+=`<text class="v" x="${L}" y="${p.t-9}">${p.n}</text><path fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round" d="${H.map((r,i)=>r[p.k]==null?'':(i&&H[i-1][p.k]!=null?'L':'M')+x(i).toFixed(1)+','+p.y(r[p.k]).toFixed(1)).join('')}"/>`});
+H.forEach((r,i)=>{if(r.month.slice(5,7)=='01'&&+r.month.slice(0,4)%5==0)s+=`<text x="${x(i)}" y="346" text-anchor="middle">${r.month.slice(0,4)}</text>`});
+$('hx').innerHTML=s+`<line id="cx" y1="22" y2="324" stroke="var(--ref)" opacity="0"/><rect id="ov" x="${L}" y="10" width="${W-L}" height="320" fill="transparent"/></svg>`;const o=$('ov'),c=$('cx');
+o.onmousemove=e=>{const b=o.getBoundingClientRect(),i=Math.max(0,Math.min(H.length-1,Math.round((e.clientX-b.left)/b.width*(H.length-1))));c.setAttribute('x1',x(i));c.setAttribute('x2',x(i));c.setAttribute('opacity',1);show(e,`<b>${mon(H[i].month)}</b><br>Price growth ${sg(H[i].growth)}<br>Mortgage rate ${f(H[i].rate,2)}%`)};o.onmouseleave=()=>{hide();c.setAttribute('opacity',0)}})();
+function look(){const q=$('q').value.trim().toLowerCase(),r=D.metros.filter(m=>m.metro.toLowerCase().includes(q));$('metros').innerHTML='<tr><th>Metro</th><th>Tier</th><th class="n">Home value</th><th class="n">Price, 12 months</th><th class="n">Homes for sale, 12 months</th><th class="n">Days to pending</th>'+(R?'<th class="n">Past prices revised</th>':'')+'</tr>'+r.slice(0,12).map(m=>`<tr><td>${esc(m.metro)}</td><td>${m.tier}</td><td class="n">${usd(m.value)}</td><td class="n">${sg(m.growth)}</td><td class="n">${sg(m.inventory,0)}</td><td class="n">${m.days==null?'n/a':Math.round(m.days)}</td>${R?`<td class="n">${sg(m.revised)}</td>`:''}</tr>`).join('');
+$('mn').textContent=r.length?`Showing ${Math.min(12,r.length)} of ${r.length}, largest metros first. Values for ${mon(D.facts.last_month)}.`:'No metro by that name.'}$('q').oninput=look;look();
+</script></body></html>

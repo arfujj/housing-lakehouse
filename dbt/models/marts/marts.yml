@@ -1,0 +1,75 @@
+version: 2
+models:
+  - name: dim_date
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: date_key, data_type: integer, data_tests: [unique, not_null]}
+      - {name: month_start, data_type: date, data_tests: [unique, not_null]}
+      - {name: year, data_type: integer}
+      - {name: quarter, data_type: integer}
+      - {name: month_number, data_type: integer}
+      - {name: is_peak_season, data_type: boolean}
+  - name: dim_metro
+    description: SCD Type 2 history of each metro's price tier.
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: metro_key, data_type: varchar, data_tests: [unique, not_null]}
+      - {name: metro_id, data_type: bigint, data_tests: [not_null]}
+      - {name: metro, data_type: varchar, data_tests: [not_null]}
+      - {name: state, data_type: varchar}
+      - {name: size_rank, data_type: bigint}
+      - {name: price_tier, data_type: varchar, data_tests: [{accepted_values: {arguments: {values: [Low, Mid, High]}}}]}
+      - {name: valid_from, data_type: date, data_tests: [not_null]}
+      - {name: valid_to, data_type: date}
+      - {name: is_current, data_type: boolean, data_tests: [not_null]}
+  - name: fct_housing_month
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: date_key, data_type: integer, data_tests: [{relationships: {arguments: {to: ref('dim_date'), field: date_key}}}]}
+      - {name: metro_key, data_type: varchar, data_tests: [{relationships: {arguments: {to: ref('dim_metro'), field: metro_key}}}]}
+      - {name: metro_id, data_type: bigint, data_tests: [not_null]}
+      - {name: month_start, data_type: date, data_tests: [not_null]}
+      - {name: home_value, data_type: double, data_tests: [not_null]}
+      - {name: growth_1m_pct, data_type: double}
+      - {name: growth_12m_pct, data_type: double}
+      - {name: homes_for_sale, data_type: double}
+      - {name: inventory_growth_12m_pct, data_type: double}
+      - {name: days_to_pending, data_type: double}
+  - name: fct_economy_month
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: date_key, data_type: integer, data_tests: [unique, not_null]}
+      - {name: month_start, data_type: date}
+      - {name: fed_funds_rate, data_type: double}
+      - {name: mortgage_rate_30y, data_type: double}
+      - {name: unemployment_rate, data_type: double}
+      - {name: building_permits_k, data_type: double}
+      - {name: inflation_12m_pct, data_type: double}
+  - name: fct_metro_quarter
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: metro_id, data_type: bigint, data_tests: [not_null]}
+      - {name: quarter_start, data_type: date, data_tests: [not_null]}
+      - {name: avg_home_value, data_type: double}
+      - {name: metro_key, data_type: varchar, data_tests: [{relationships: {arguments: {to: ref('dim_metro'), field: metro_key}}}]}
+      - {name: avg_growth_12m_pct, data_type: double}
+      - {name: months_seen, data_type: integer, data_tests: [{accepted_values: {arguments: {values: [1, 2, 3], quote: false}}}]}
+unit_tests:
+  - name: price_tier_history_opens_and_closes_rows
+    model: dim_metro
+    given:
+      - input: ref('stg_home_values')
+        rows:
+          - {metro_id: 1, metro: A, state: MA, size_rank: 1, month_start: 2020-01-01, home_value: 100}
+          - {metro_id: 2, metro: B, state: MA, size_rank: 2, month_start: 2020-01-01, home_value: 200}
+          - {metro_id: 3, metro: C, state: MA, size_rank: 3, month_start: 2020-01-01, home_value: 300}
+          - {metro_id: 1, metro: A, state: MA, size_rank: 1, month_start: 2021-01-01, home_value: 250}
+          - {metro_id: 2, metro: B, state: MA, size_rank: 2, month_start: 2021-01-01, home_value: 200}
+          - {metro_id: 3, metro: C, state: MA, size_rank: 3, month_start: 2021-01-01, home_value: 300}
+    expect:
+      rows:
+        - {metro_id: 1, price_tier: Low, valid_from: 2020-01-01, valid_to: 2021-01-01, is_current: false}
+        - {metro_id: 1, price_tier: Mid, valid_from: 2021-01-01, valid_to: null, is_current: true}
+        - {metro_id: 2, price_tier: Mid, valid_from: 2020-01-01, valid_to: 2021-01-01, is_current: false}
+        - {metro_id: 2, price_tier: Low, valid_from: 2021-01-01, valid_to: null, is_current: true}
+        - {metro_id: 3, price_tier: High, valid_from: 2020-01-01, valid_to: null, is_current: true}

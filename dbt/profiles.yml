@@ -1,0 +1,10 @@
+housing:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('HOUSING_DB') }}"
+      threads: 4
+      plugins:
+        - module: housing.dbt_lake
+          alias: lake
